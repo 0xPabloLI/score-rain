@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>积分雨 · Score Rain</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: #06080f; overflow: hidden; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: #e8edf7; touch-action: none; user-select: none;
+  }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .hud {
+    position: absolute; top: 0; left: 0; right: 0; padding: 18px 20px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; font-variant-numeric: tabular-nums;
+  }
+  .hud .label { font-size: 11px; letter-spacing: .16em; color: #6b7a99; text-transform: uppercase; }
+  .hud .value { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .hud .right { text-align: right; }
+  .combo {
+    position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; color: #7fd1ff; opacity: 0; transition: opacity .2s; pointer-events: none;
+    letter-spacing: .08em;
+  }
+  .combo.on { opacity: 1; }
+
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; padding: 32px;
+    text-align: center; background: radial-gradient(circle at 50% 42%, rgba(20,40,80,.55), rgba(6,8,15,.94) 62%);
+    backdrop-filter: blur(2px);
+  }
+  .screen.hide { display: none; }
+  .kicker { font-size: 12px; letter-spacing: .28em; color: #5d8fff; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 8vw, 46px); margin: 0; letter-spacing: .04em; }
+  h1 span { background: linear-gradient(92deg, #5d8fff, #9d7cff 55%, #57e0d0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { font-size: 14px; color: #8b9ab8; line-height: 1.7; max-width: 340px; margin: 0; }
+  .rules { font-size: 13px; color: #7b8aa8; line-height: 2; margin: 4px 0 2px; }
+  .rules i { font-style: normal; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+  button {
+    margin-top: 8px; padding: 14px 42px; font-size: 16px; font-weight: 600; color: #06080f;
+    background: linear-gradient(92deg, #6ea8ff, #9d7cff); border: 0; border-radius: 999px;
+    cursor: pointer; letter-spacing: .06em; box-shadow: 0 10px 30px rgba(93,143,255,.28);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  button:active { transform: scale(.97); box-shadow: 0 6px 18px rgba(93,143,255,.22); }
+  .best { font-size: 12px; color: #55627d; letter-spacing: .1em; }
+  .final { font-size: 56px; font-weight: 800; line-height: 1; background: linear-gradient(92deg,#8fb6ff,#c0a8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .final-label { font-size: 12px; color: #6b7a99; letter-spacing: .22em; text-transform: uppercase; }
+  .stat-row { display: flex; gap: 26px; margin-top: 2px; }
+  .stat-row div { font-size: 12px; color: #7b8aa8; }
+  .stat-row b { display: block; font-size: 19px; color: #cdd8ee; font-weight: 600; margin-top: 3px; }
+  .tip { position: absolute; bottom: 10px; opacity: .55; width: 100%; text-align: center; font-size: 11px; color: #3f4a63; letter-spacing: .1em; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+
+  <div class="hud">
+    <div>
+      <div class="label">Score</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="right">
+      <div class="label">Life</div>
+      <div class="value" id="life">♥♥♥</div>
+    </div>
+  </div>
+  <div class="combo" id="combo">COMBO ×1</div>
+
+  <div class="screen" id="start">
+    <div class="kicker">TRAE Mini Game</div>
+    <h1>积分<span>雨</span></h1>
+    <p class="sub">接住落下来的积分，躲开红色的 bug。<br/>连着接不失误，倍率会一路涨上去。</p>
+    <div class="rules">
+      <div><i style="background:#57b6ff"></i>蓝色积分 +10　<i style="background:#ffd166;margin-left:10px"></i>金色积分 +50</div>
+      <div><i style="background:#ff5d7a"></i>红色 bug 扣命　<i style="background:#57e0d0;margin-left:10px"></i>时钟 减速 4 秒</div>
+    </div>
+    <button id="btnStart">开始游戏</button>
+    <div class="best" id="bestStart"></div>
+  </div>
+
+  <div class="screen hide" id="over">
+    <div class="final-label">Final Score</div>
+    <div class="final" id="finalScore">0</div>
+    <div class="stat-row">
+      <div>最高连击<b id="maxCombo">0</b></div>
+      <div>坚持时间<b id="lasted">0s</b></div>
+      <div>历史最佳<b id="bestOver">0</b></div>
+    </div>
+    <button id="btnAgain">再来一局</button>
+  </div>
+
+  <div class="tip">拖动 / 移动鼠标 控制篮子　·　← → 也可以</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const elScore = document.getElementById('score');
+  const elLife = document.getElementById('life');
+  const elCombo = document.getElementById('combo');
+  const startScreen = document.getElementById('start');
+  const overScreen = document.getElementById('over');
+
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const state = {
+    running: false, over: false,
+    score: 0, lives: 3, combo: 0, maxCombo: 0,
+    time: 0, slowUntil: 0, spawnTimer: 0, spawnGap: 0.78,
+    basket: { x: 0, w: 96, h: 16, vx: 0 },
+    items: [], particles: [], texts: [],
+    last: 0, startedAt: 0
+  };
+
+  const BEST_KEY = 'scorerain.best';
+  let best = Number(localStorage.getItem(BEST_KEY) || 0);
+  const fmtBest = () => '历史最佳　' + best;
+  document.getElementById('bestStart').textContent = best ? fmtBest() : '';
+
+  const KINDS = {
+    coin: { r: 9, color: '#57b6ff', glow: 'rgba(87,182,255,.55)', score: 10, weight: 62 },
+    gold: { r: 11, color: '#ffd166', glow: 'rgba(255,209,102,.55)', score: 50, weight: 12 },
+    bug:  { r: 10, color: '#ff5d7a', glow: 'rgba(255,93,122,.5)', score: 0, weight: 20 },
+    clock:{ r: 10, color: '#57e0d0', glow: 'rgba(87,224,208,.5)', score: 0, weight: 6 }
+  };
+
+  function pickKind() {
+    const total = Object.values(KINDS).reduce((s, k) => s + k.weight, 0);
+    let r = Math.random() * total;
+    for (const [name, k] of Object.entries(KINDS)) {
+      r -= k.weight;
+      if (r <= 0) return name;
+    }
+    return 'coin';
+  }
+
+  function reset() {
+    state.score = 0; state.lives = 3; state.combo = 0; state.maxCombo = 0;
+    state.time = 0; state.slowUntil = 0; state.spawnTimer = 0; state.spawnGap = 0.62;
+    state.items = []; state.particles = []; state.texts = []; state.over = false;
+    state.basket.x = W / 2; state.basket.vx = 0;
+    state.startedAt = performance.now();
+    elScore.textContent = '0';
+    elLife.textContent = '♥♥♥';
+    elCombo.classList.remove('on');
+  }
+
+  function start() {
+    resize();
+    reset();
+    state.running = true;
+    startScreen.classList.add('hide');
+    overScreen.classList.add('hide');
+    state.last = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function end() {
+    state.running = false; state.over = true;
+    const secs = Math.round((performance.now() - state.startedAt) / 1000);
+    document.getElementById('finalScore').textContent = state.score;
+    document.getElementById('maxCombo').textContent = state.maxCombo;
+    document.getElementById('lasted').textContent = secs + 's';
+    if (state.score > best) {
+      best = state.score;
+      localStorage.setItem(BEST_KEY, String(best));
+    }
+    document.getElementById('bestOver').textContent = best;
+    document.getElementById('bestStart').textContent = fmtBest();
+    overScreen.classList.remove('hide');
+  }
+
+  function spawn() {
+    const kind = pickKind();
+    const k = KINDS[kind];
+    const speed = 170 + Math.min(state.time * 8, 280);
+    state.items.push({
+      kind, r: k.r, x: rand(28, W - 28), y: -20,
+      vy: speed * rand(.85, 1.15), vx: rand(-20, 20), rot: rand(0, 6.28)
+    });
+  }
+
+  function burst(x, y, color, n = 10) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2), s = rand(40, 170);
+      state.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(.3, .7), color });
+    }
+  }
+
+  function update(dt) {
+    state.time += dt;
+    const slow = performance.now() < state.slowUntil;
+    const scale = slow ? 0.42 : 1;
+
+    state.spawnGap = Math.max(0.28, 0.62 - state.time * 0.010);
+    state.spawnTimer += dt;
+    if (state.spawnTimer >= state.spawnGap / scale) {
+      state.spawnTimer = 0;
+      spawn();
+      if (state.time > 8 && Math.random() < 0.32) spawn();
+    }
+
+    // basket follows pointer target smoothly
+    const target = state.pointerX != null ? state.pointerX : state.basket.x;
+    const k = 1 - Math.pow(0.0016, dt);
+    state.basket.x += (target - state.basket.x) * k;
+    if (state.keyDir) state.basket.x += state.keyDir * 620 * dt;
+    state.basket.x = clamp(state.basket.x, state.basket.w / 2, W - state.basket.w / 2);
+
+    const bx = state.basket.x, by = H - 88;
+
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      const it = state.items[i];
+      it.y += it.vy * dt * scale;
+      it.x += it.vx * dt * scale;
+      it.rot += dt * 1.6;
+      if (it.x < it.r || it.x > W - it.r) it.vx *= -1;
+
+      const hitY = it.y + it.r >= by - 4 && it.y < by + 26;
+      const hitX = Math.abs(it.x - bx) < state.basket.w / 2 + it.r * 0.6;
+
+      if (hitY && hitX) {
+        state.items.splice(i, 1);
+        if (it.kind === 'bug') {
+          state.lives = Math.max(0, state.lives - 1);
+          state.combo = 0;
+          elLife.textContent = '♥'.repeat(state.lives) + '♡'.repeat(3 - state.lives);
+          burst(it.x, by, '#ff5d7a', 16);
+          elCombo.classList.remove('on');
+          if (state.lives <= 0) return end();
+        } else if (it.kind === 'clock') {
+          state.slowUntil = performance.now() + 4000;
+          burst(it.x, by, '#57e0d0', 14);
+        } else {
+          state.combo++;
+          state.maxCombo = Math.max(state.maxCombo, state.combo);
+          const mult = 1 + Math.floor(state.combo / 5) * 0.5;
+          const gained = Math.round(KINDS[it.kind].score * mult);
+          state.score += gained;
+          elScore.textContent = state.score;
+          state.texts.push({ x: it.x, y: by - 18, life: .9, text: '+' + gained, color: KINDS[it.kind].color });
+          burst(it.x, by, KINDS[it.kind].color, 12);
+          if (state.combo >= 5) {
+            elCombo.textContent = 'COMBO ×' + (1 + Math.floor(state.combo / 5) * 0.5).toFixed(1);
+            elCombo.classList.add('on');
+          }
+        }
+        continue;
+      }
+
+      if (it.y - it.r > H + 30) {
+        state.items.splice(i, 1);
+        if (it.kind === 'coin' || it.kind === 'gold') {
+          state.combo = 0;
+          elCombo.classList.remove('on');
+        }
+      }
+    }
+
+    for (let i = state.texts.length - 1; i >= 0; i--) {
+      const tx = state.texts[i];
+      tx.y -= 34 * dt; tx.life -= dt;
+      if (tx.life <= 0) state.texts.splice(i, 1);
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vy += 260 * dt; p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    // 背景
+    const g = ctx.createRadialGradient(W / 2, H * 0.32, 40, W / 2, H * 0.5, Math.max(W, H) * 0.8);
+    g.addColorStop(0, '#0f1830');
+    g.addColorStop(1, '#06080f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // 星点
+    ctx.save();
+    for (let i = 0; i < 34; i++) {
+      const x = (i * 137.5) % W;
+      const y = ((i * 91.7 + state.time * 14) % H);
+      ctx.globalAlpha = 0.10 + ((i % 5) * 0.03);
+      ctx.fillStyle = '#9db6e6';
+      ctx.fillRect(x, y, 1.6, 1.6);
+    }
+    ctx.restore();
+
+    // 掉落物
+    for (const it of state.items) {
+      const k = KINDS[it.kind];
+      ctx.save();
+      ctx.shadowColor = k.glow;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = k.color;
+      if (it.kind === 'bug') {
+        ctx.translate(it.x, it.y); ctx.rotate(it.rot * .5);
+        ctx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const a = s * Math.PI / 3;
+          ctx.lineTo(Math.cos(a) * it.r, Math.sin(a) * it.r);
+        }
+        ctx.closePath(); ctx.fill();
+      } else if (it.kind === 'gold' || it.kind === 'clock') {
+        ctx.beginPath();
+        for (let s = 0; s < 5; s++) {
+          const a = -Math.PI / 2 + s * Math.PI * 2 / 5;
+          ctx.lineTo(it.x + Math.cos(a) * it.r, it.y + Math.sin(a) * it.r);
+          const a2 = a + Math.PI / 5;
+          ctx.lineTo(it.x + Math.cos(a2) * it.r * .46, it.y + Math.sin(a2) * it.r * .46);
+        }
+        ctx.closePath(); ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = .9;
+        ctx.fillStyle = '#dff0ff';
+        ctx.beginPath();
+        ctx.arc(it.x - it.r * .3, it.y - it.r * .3, it.r * .3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 粒子
+    for (const p of state.particles) {
+      ctx.globalAlpha = Math.max(0, p.life * 1.6);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 2.4, 2.4);
+    }
+    ctx.globalAlpha = 1;
+
+    // 浮字
+    for (const tx of state.texts) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, tx.life * 1.4);
+      ctx.fillStyle = tx.color;
+      ctx.font = '700 15px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(tx.text, tx.x, tx.y);
+      ctx.restore();
+    }
+
+    // 篮子
+    const bx = state.basket.x, by = H - 88, bw = state.basket.w;
+    ctx.save();
+    ctx.shadowColor = 'rgba(110,168,255,.5)';
+    ctx.shadowBlur = 24;
+    const bg = ctx.createLinearGradient(bx - bw / 2, by, bx + bw / 2, by);
+    bg.addColorStop(0, '#6ea8ff');
+    bg.addColorStop(.5, '#9d7cff');
+    bg.addColorStop(1, '#57e0d0');
+    ctx.fillStyle = bg;
+    const r = 10, x0 = bx - bw / 2, y0 = by - 8;
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, bw, 16, r);
+    ctx.fill();
+    ctx.restore();
+
+    // 慢动作提示
+    if (performance.now() < state.slowUntil) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(87,224,208,.10)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#57e0d0';
+      ctx.font = '600 12px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SLOW MOTION', W / 2, H - 96);
+      ctx.restore();
+    }
+  }
+
+  function loop(now) {
+    if (!state.running) { draw(); return; }
+    const dt = Math.min((now - state.last) / 1000, 0.05);
+    state.last = now;
+    if (!state.over) update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // 输入
+  function setPointer(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    state.pointerX = clientX - rect.left;
+  }
+  canvas.addEventListener('pointermove', e => setPointer(e.clientX));
+  canvas.addEventListener('pointerdown', e => { setPointer(e.clientX); });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') state.keyDir = -1;
+    if (e.key === 'ArrowRight') state.keyDir = 1;
+    if (e.key === ' ' && !state.running) { e.preventDefault(); start(); }
+  });
+  window.addEventListener('keyup', e => {
+    if ((e.key === 'ArrowLeft' && state.keyDir === -1) || (e.key === 'ArrowRight' && state.keyDir === 1)) state.keyDir = 0;
+  });
+
+  window.__game = state;
+  window.__end = end;
+
+  document.getElementById('btnStart').addEventListener('click', start);
+  document.getElementById('btnAgain').addEventListener('click', start);
+
+  resize();
+  state.basket.x = W / 2;
+  draw();
+})();
+</script>
+</body>
+</html>
