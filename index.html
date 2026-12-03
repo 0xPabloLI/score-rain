@@ -15,13 +15,28 @@
   canvas { display: block; width: 100%; height: 100%; }
 
   .hud {
-    position: absolute; top: 0; left: 0; right: 0; padding: 18px 20px;
+    position: absolute; top: 0; left: 0; right: 0; padding: 18px 20px; z-index: 6;
     display: flex; justify-content: space-between; align-items: flex-start;
     pointer-events: none; font-variant-numeric: tabular-nums;
   }
   .hud .label { font-size: 11px; letter-spacing: .16em; color: #6b7a99; text-transform: uppercase; }
   .hud .value { font-size: 26px; font-weight: 700; line-height: 1.1; }
-  .hud .right { text-align: right; }
+  .hud .right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+  .pause-btn {
+    pointer-events: auto; margin: 10px 0 0; padding: 7px 16px; font-size: 12px; font-weight: 600;
+    letter-spacing: .12em; color: #cdd8ee; background: rgba(20,32,60,.72);
+    border: 1px solid rgba(110,168,255,.28); border-radius: 999px; box-shadow: none;
+  }
+  .pause-btn:active { transform: scale(.96); }
+
+  .mask {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    background: rgba(6,8,15,.62); backdrop-filter: blur(3px); pointer-events: none;
+  }
+  .mask.hide { display: none; }
+  .mask .pause-title { font-size: clamp(26px, 6vw, 34px); font-weight: 700; letter-spacing: .24em; color: #dfe8fa; }
+  .mask .pause-hint { font-size: 12px; color: #7b8aa8; letter-spacing: .12em; }
   .combo {
     position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
     font-size: 13px; color: #7fd1ff; opacity: 0; transition: opacity .2s; pointer-events: none;
@@ -70,9 +85,15 @@
     <div class="right">
       <div class="label">Life</div>
       <div class="value" id="life">♥♥♥</div>
+      <button class="pause-btn" id="btnPause" type="button">暂停</button>
     </div>
   </div>
   <div class="combo" id="combo">COMBO ×1</div>
+
+  <div class="mask hide" id="paused">
+    <div class="pause-title">已暂停</div>
+    <div class="pause-hint">按 P 或点击右上角按钮继续</div>
+  </div>
 
   <div class="screen" id="start">
     <div class="kicker">TRAE Mini Game</div>
@@ -109,6 +130,8 @@
   const elCombo = document.getElementById('combo');
   const startScreen = document.getElementById('start');
   const overScreen = document.getElementById('over');
+  const pauseScreen = document.getElementById('paused');
+  const btnPause = document.getElementById('btnPause');
 
   let W = 0, H = 0, DPR = 1;
   function resize() {
@@ -129,7 +152,8 @@
     time: 0, slowUntil: 0, spawnTimer: 0, spawnGap: 0.78,
     basket: { x: 0, w: 96, h: 16, vx: 0 },
     items: [], particles: [], texts: [],
-    last: 0, startedAt: 0
+    last: 0, startedAt: 0,
+    paused: false, pausedAt: 0
   };
 
   const BEST_KEY = 'scorerain.best';
@@ -169,10 +193,31 @@
     resize();
     reset();
     state.running = true;
+    state.paused = false;
     startScreen.classList.add('hide');
     overScreen.classList.add('hide');
+    pauseScreen.classList.add('hide');
+    btnPause.textContent = '暂停';
     state.last = performance.now();
     requestAnimationFrame(loop);
+  }
+
+  function setPaused(p) {
+    if (!state.running || state.over || state.paused === p) return;
+    state.paused = p;
+    if (p) {
+      state.pausedAt = performance.now();
+      pauseScreen.classList.remove('hide');
+      btnPause.textContent = '继续';
+    } else {
+      // 暂停期间不计入慢动作倒计时
+      const gap = performance.now() - state.pausedAt;
+      if (state.slowUntil > state.pausedAt) state.slowUntil += gap;
+      pauseScreen.classList.add('hide');
+      btnPause.textContent = '暂停';
+      state.last = performance.now();
+      requestAnimationFrame(loop);
+    }
   }
 
   function end() {
@@ -397,6 +442,7 @@
 
   function loop(now) {
     if (!state.running) { draw(); return; }
+    if (state.paused) { state.last = now; return; }
     const dt = Math.min((now - state.last) / 1000, 0.05);
     state.last = now;
     if (!state.over) update(dt);
@@ -415,6 +461,7 @@
     if (e.key === 'ArrowLeft') state.keyDir = -1;
     if (e.key === 'ArrowRight') state.keyDir = 1;
     if (e.key === ' ' && !state.running) { e.preventDefault(); start(); }
+    if (e.key === 'p' || e.key === 'P') { e.preventDefault(); setPaused(!state.paused); }
   });
   window.addEventListener('keyup', e => {
     if ((e.key === 'ArrowLeft' && state.keyDir === -1) || (e.key === 'ArrowRight' && state.keyDir === 1)) state.keyDir = 0;
@@ -425,6 +472,7 @@
 
   document.getElementById('btnStart').addEventListener('click', start);
   document.getElementById('btnAgain').addEventListener('click', start);
+  btnPause.addEventListener('click', () => setPaused(!state.paused));
 
   resize();
   state.basket.x = W / 2;
