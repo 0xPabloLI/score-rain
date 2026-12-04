@@ -18,3 +18,10 @@ DPR 自适应，60fps，最高分存 localStorage。
 ```bash
 python3 -m http.server 8000
 ```
+
+## TRAE 参与的部分
+主体代码由我自己完成，以下三块功能由 TRAE（SOLO Agent / DeepSeek-V4.1-Flash，完全访问模式）在项目里直接修改 `index.html` 实现：
+
+1. **暂停 / 继续**（commit `a69ec67`）：右上角按钮或按 P，暂停时半透明遮罩，恢复时重置时间基准并把暂停时长补回慢动作倒计时。
+2. **最高分记录**（commit `a38201d`）：localStorage 存历史最高分，开始页与结算页展示，破纪录显示「新纪录」。
+3. **分享成绩**（commit `a38201d`）：结算页按钮，优先 `navigator.share`，不支持时写剪贴板并提示「已复制成绩」。
