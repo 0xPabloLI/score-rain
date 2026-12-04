@@ -2,6 +2,8 @@
 
 一个单文件 HTML5 小游戏：接住落下来的积分，躲开红色的 bug。鼠标 / 触摸 / 方向键都能控制，手机竖屏直接玩。
 
+在线试玩：https://0xpabloli.github.io/score-rain/ ｜ 国内镜像：https://score-rain.netlify.app/
+
 ## 玩法
 - 蓝色积分 +10，金色积分 +50
 - 红色 bug 扣一条命，三条命用完结束
