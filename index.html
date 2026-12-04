@@ -67,6 +67,23 @@
   .best { font-size: 12px; color: #55627d; letter-spacing: .1em; }
   .final { font-size: 56px; font-weight: 800; line-height: 1; background: linear-gradient(92deg,#8fb6ff,#c0a8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .final-label { font-size: 12px; color: #6b7a99; letter-spacing: .22em; text-transform: uppercase; }
+  .badge {
+    padding: 5px 14px; font-size: 11px; font-weight: 700; letter-spacing: .18em; color: #ffd166;
+    border: 1px solid rgba(255,209,102,.5); border-radius: 999px; background: rgba(255,209,102,.1);
+  }
+  .badge.hide { display: none; }
+  .share-btn {
+    padding: 12px 34px; font-size: 15px; font-weight: 500; color: #9fb4d8;
+    background: transparent; border: 1px solid rgba(110,168,255,.35); box-shadow: none;
+  }
+  .share-btn:active { background: rgba(110,168,255,.12); box-shadow: none; }
+  .toast {
+    position: fixed; left: 50%; bottom: 68px; transform: translate(-50%, 10px); z-index: 20;
+    padding: 10px 20px; font-size: 13px; letter-spacing: .08em; color: #cdd8ee;
+    background: rgba(20,32,60,.94); border: 1px solid rgba(110,168,255,.3); border-radius: 999px;
+    opacity: 0; transition: opacity .2s ease, transform .2s ease; pointer-events: none;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .stat-row { display: flex; gap: 26px; margin-top: 2px; }
   .stat-row div { font-size: 12px; color: #7b8aa8; }
   .stat-row b { display: block; font-size: 19px; color: #cdd8ee; font-weight: 600; margin-top: 3px; }
@@ -110,13 +127,17 @@
   <div class="screen hide" id="over">
     <div class="final-label">Final Score</div>
     <div class="final" id="finalScore">0</div>
+    <div class="badge hide" id="newRecord">新纪录</div>
     <div class="stat-row">
       <div>最高连击<b id="maxCombo">0</b></div>
       <div>坚持时间<b id="lasted">0s</b></div>
-      <div>历史最佳<b id="bestOver">0</b></div>
+      <div>最高分<b id="bestOver">0</b></div>
     </div>
     <button id="btnAgain">再来一局</button>
+    <button class="share-btn" id="btnShare" type="button">分享成绩</button>
   </div>
+
+  <div class="toast" id="toast"></div>
 
   <div class="tip">拖动 / 移动鼠标 控制篮子　·　← → 也可以</div>
 </div>
@@ -158,8 +179,47 @@
 
   const BEST_KEY = 'scorerain.best';
   let best = Number(localStorage.getItem(BEST_KEY) || 0);
-  const fmtBest = () => '历史最佳　' + best;
-  document.getElementById('bestStart').textContent = best ? fmtBest() : '';
+  const fmtBest = () => '最高分　' + best;
+  document.getElementById('bestStart').textContent = fmtBest();
+
+  const elNewRecord = document.getElementById('newRecord');
+  const elToast = document.getElementById('toast');
+  let toastTimer = 0;
+  function showToast(msg) {
+    elToast.textContent = msg;
+    elToast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => elToast.classList.remove('on'), 1800);
+  }
+
+  function legacyCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+
+  async function shareScore() {
+    const text = '我在积分雨拿到 ' + state.score + ' 分';
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: '积分雨', text });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // 用户主动取消分享
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      if (!legacyCopy(text)) return;
+    }
+    showToast('已复制成绩');
+  }
 
   const KINDS = {
     coin: { r: 9, color: '#57b6ff', glow: 'rgba(87,182,255,.55)', score: 10, weight: 62 },
@@ -226,10 +286,12 @@
     document.getElementById('finalScore').textContent = state.score;
     document.getElementById('maxCombo').textContent = state.maxCombo;
     document.getElementById('lasted').textContent = secs + 's';
-    if (state.score > best) {
+    const isNewRecord = state.score > best;
+    if (isNewRecord) {
       best = state.score;
       localStorage.setItem(BEST_KEY, String(best));
     }
+    elNewRecord.classList.toggle('hide', !isNewRecord);
     document.getElementById('bestOver').textContent = best;
     document.getElementById('bestStart').textContent = fmtBest();
     overScreen.classList.remove('hide');
@@ -473,6 +535,7 @@
   document.getElementById('btnStart').addEventListener('click', start);
   document.getElementById('btnAgain').addEventListener('click', start);
   btnPause.addEventListener('click', () => setPaused(!state.paused));
+  document.getElementById('btnShare').addEventListener('click', shareScore);
 
   resize();
   state.basket.x = W / 2;
